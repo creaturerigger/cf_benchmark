@@ -11,7 +11,7 @@ pool:
   per_run: 5
 
 perturbation:
-  type: gaussian
+  type: gaussian  # gaussian | uniform | chebyshev (single-feature worst-case shift)
   sigma: 0.05
   M: 20
 

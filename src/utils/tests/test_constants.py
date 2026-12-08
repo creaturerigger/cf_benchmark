@@ -47,6 +47,16 @@ class TestGeometricDistanceType:
     def test_lookup_by_value(self):
         assert GeometricDistanceType("l1") is GeometricDistanceType.L_1
 
+    def test_from_name_aliases(self):
+        assert GeometricDistanceType.from_name("chebyshev") is GeometricDistanceType.L_INF
+        assert GeometricDistanceType.from_name("manhattan") is GeometricDistanceType.L_1
+        assert GeometricDistanceType.from_name("euclidean") is GeometricDistanceType.L_2
+        assert GeometricDistanceType.from_name("CHEBYSHEV") is GeometricDistanceType.L_INF
+
+    def test_from_name_canonical_values(self):
+        assert GeometricDistanceType.from_name("l_inf") is GeometricDistanceType.L_INF
+        assert GeometricDistanceType.from_name("cosine") is GeometricDistanceType.COSINE
+
 
 class TestInterventionDistanceType:
     def test_members(self):

@@ -7,7 +7,7 @@ import torch
 
 from src.robustness.geometric import GeometricInstability
 from src.robustness.intervention import InterventionStability
-from src.robustness.matcher import NearestCFMatcher
+from src.robustness.nearest_matcher import NearestCFMatcher
 from src.robustness.score import (
     CandidateObjectives,
     pareto_front,

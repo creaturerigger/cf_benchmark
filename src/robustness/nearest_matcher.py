@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import torch
 from src.utils.constants import GeometricDistanceType
+from src.robustness.base_matcher import BaseMatcher, MatchResult
 
 
-@dataclass
-class MatchResult:
-    """Holds index-aligned matched pairs within one query_uuid group."""
-    original_indices: torch.Tensor   # (M,) indices into original pool
-    prime_indices: torch.Tensor      # (M,) indices into prime pool
-    distances: torch.Tensor          # (M,) distance of each matched pair
-
-
-class NearestCFMatcher:
+class NearestCFMatcher(BaseMatcher):
     """Intra-query matcher: pairs each original CF with its closest prime CF.
 
     Operates within a single (query_uuid, perturbation_id) group.

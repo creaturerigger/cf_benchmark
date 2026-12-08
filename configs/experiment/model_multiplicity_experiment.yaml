@@ -1,0 +1,25 @@
+dataset: adult
+
+model:
+  type: pytorch
+
+cf_method:
+  name: dice
+
+pool:
+  runs: 15
+  per_run: 5
+
+robustness:
+  geometric_metric: l2
+  intervention_metric: jaccard_index
+  alpha: 1
+  beta: 1
+  gamma: 0.5
+
+# Model multiplicity: epsilon-Rashomon set of near-equally-accurate models,
+# obtained here by varying the training seed (weight init + batch order).
+multiplicity:
+  seeds: [42, 43, 44, 45, 46]
+  epsilon: 0.02
+  base_seed: 42

@@ -16,9 +16,10 @@ from src.data.preprocessing.transform import Transformer
 from src.models.pytorch_classifier import PYTModel
 from src.models.trainer import Trainer
 from src.pool.pool_builder import CFPoolBuilder
+from src.perturbations.chebyshev import ChebyshevPerturbation
 from src.perturbations.gaussian import GaussianPerturbation
 from src.perturbations.uniform import UniformPerturbation
-from src.robustness.matcher import NearestCFMatcher
+from src.robustness.nearest_matcher import NearestCFMatcher
 from src.evaluation.experiment import RobustnessExperiment
 from src.evaluation.aggregator import ResultsAggregator
 from src.evaluation.stability_curve import StabilityCurveBuilder
@@ -185,8 +186,21 @@ def build_perturbed_pools(
             categorical_groups=cat_groups,
         )
     elif p_type == "uniform":
-        epsilon = perturbation_cfg.get("epsilon", 0.05)
+        # "sigma" is accepted as a fallback so the sigma-sweep loop
+        # (which only overrides the "sigma" key) also works here.
+        epsilon = perturbation_cfg.get(
+            "epsilon", perturbation_cfg.get("sigma", 0.05),
+        )
         perturbation = UniformPerturbation(
+            epsilon=epsilon,
+            continuous_indices=cont_indices,
+            categorical_groups=cat_groups,
+        )
+    elif p_type == "chebyshev":
+        epsilon = perturbation_cfg.get(
+            "epsilon", perturbation_cfg.get("sigma", 0.05),
+        )
+        perturbation = ChebyshevPerturbation(
             epsilon=epsilon,
             continuous_indices=cont_indices,
             categorical_groups=cat_groups,
@@ -266,7 +280,7 @@ def run_robustness_evaluation(
     Returns:
         List of flat dicts for aggregation.
     """
-    geo_metric = GeometricDistanceType(
+    geo_metric = GeometricDistanceType.from_name(
         robustness_cfg.get("geometric_metric", "l2"),
     )
     int_metric = InterventionDistanceType(

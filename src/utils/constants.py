@@ -11,6 +11,7 @@ class DefaultPaths:
     rawPath: Path = Path("results/raw")
     tablesPath: Path = Path("results/tables")
     logsPath: Path = Path("results/logs")
+    multiplicityPath: Path = Path("results/multiplicity")
 
     @classmethod
     def for_method(cls, cf_method: str) -> "DefaultPaths":
@@ -26,6 +27,7 @@ class DefaultPaths:
             rawPath=base / "raw",
             tablesPath=base / "tables",
             logsPath=base / "logs",
+            multiplicityPath=base / "multiplicity",
         )
 
 
@@ -35,6 +37,21 @@ class GeometricDistanceType(Enum):
     L_INF = "l_inf"
     COSINE = "cosine"
     MAHALANOBIS = "mahalanobis"
+
+    @classmethod
+    def from_name(cls, name: str) -> "GeometricDistanceType":
+        """Resolve a config string to a metric, accepting common
+        Minkowski-distance aliases (manhattan=L1, euclidean=L2,
+        chebyshev=L_inf) alongside the canonical enum values."""
+        aliases = {
+            "manhattan": cls.L_1,
+            "euclidean": cls.L_2,
+            "chebyshev": cls.L_INF,
+            "l_infinity": cls.L_INF,
+            "linf": cls.L_INF,
+        }
+        key = name.lower()
+        return aliases.get(key) or cls(key)
 
 
 class InterventionDistanceType(Enum):

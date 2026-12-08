@@ -1,0 +1,13 @@
+method,metric,avg_rank,std_rank,n_datasets
+dice,geometric_instability,3.6666666666666665,0.5163977794943222,6
+dice,intervention_instability,3.5,0.8366600265340756,6
+dice,proximity,2.5,0.5477225575051661,6
+lore,geometric_instability,2.1666666666666665,0.9831920802501751,6
+lore,intervention_instability,2.5,1.0488088481701516,6
+lore,proximity,2.5,0.5477225575051661,6
+moc,geometric_instability,2.3333333333333335,1.3662601021279464,6
+moc,intervention_instability,1.6666666666666667,0.816496580927726,6
+moc,proximity,4.0,0.0,6
+nice,geometric_instability,1.8333333333333333,0.752772652709081,6
+nice,intervention_instability,2.3333333333333335,1.2110601416389966,6
+nice,proximity,1.0,0.0,6

@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.robustness.matcher import NearestCFMatcher
+from src.robustness.nearest_matcher import NearestCFMatcher
 from src.robustness.score import CandidateObjectives
 from src.utils.constants import (
     GeometricDistanceType,

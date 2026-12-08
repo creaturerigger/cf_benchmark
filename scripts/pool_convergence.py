@@ -34,7 +34,7 @@ from src.orchestration.tasks import (
     load_and_prepare_data,
     train_model,
 )
-from src.robustness.matcher import NearestCFMatcher
+from src.robustness.nearest_matcher import NearestCFMatcher
 from src.robustness.score import CandidateObjectives, pareto_front
 from src.utils.config_loader import load_config
 from src.utils.constants import DefaultPaths, GeometricDistanceType, InterventionDistanceType

@@ -1,6 +1,7 @@
 import pytest
 import torch
 
+from src.perturbations.chebyshev import ChebyshevPerturbation
 from src.perturbations.gaussian import GaussianPerturbation
 from src.perturbations.base_perturbation import BasePerturbation
 from src.perturbations.uniform import UniformPerturbation
@@ -305,3 +306,113 @@ class TestUniformCategorical:
         assert x_prime[1] == 1.0
         assert x_prime[2] == 0.0
         assert x_prime[3] == 0.0
+
+
+# ── ChebyshevPerturbation ─────────────────────────────────────
+
+
+class TestChebyshevInit:
+    def test_negative_epsilon_raises(self):
+        with pytest.raises(ValueError, match="epsilon must be >= 0"):
+            ChebyshevPerturbation(epsilon=-0.1)
+
+    def test_zero_epsilon_no_change(self):
+        p = ChebyshevPerturbation(epsilon=0.0)
+        x = torch.tensor([0.5, 0.5])
+        assert torch.equal(p(x), x)
+
+
+class TestChebyshevCall:
+    def test_output_shape_1d(self):
+        p = ChebyshevPerturbation(epsilon=0.1)
+        x = torch.tensor([0.5, 0.3, 0.7])
+        assert p(x).shape == x.shape
+
+    def test_output_shape_2d(self):
+        p = ChebyshevPerturbation(epsilon=0.1)
+        x = torch.tensor([[0.5, 0.3, 0.7]])
+        assert p(x).shape == x.shape
+
+    def test_clamped_to_01(self):
+        p = ChebyshevPerturbation(epsilon=10.0)  # large epsilon to force clamping
+        x = torch.tensor([0.5, 0.5, 0.5])
+        for _ in range(20):
+            x_prime = p(x)
+            assert (x_prime >= 0.0).all()
+            assert (x_prime <= 1.0).all()
+
+    def test_does_not_modify_original(self):
+        p = ChebyshevPerturbation(epsilon=0.1)
+        x = torch.tensor([0.5, 0.5])
+        x_copy = x.clone()
+        _ = p(x)
+        assert torch.equal(x, x_copy)
+
+    def test_exactly_one_continuous_feature_changes(self):
+        """Only a single coordinate should differ from the original."""
+        p = ChebyshevPerturbation(epsilon=0.2)
+        x = torch.full((10,), 0.5)
+        x_prime = p(x)
+        n_changed = (x_prime != x).sum().item()
+        assert n_changed <= 1
+
+    def test_max_abs_deviation_equals_epsilon(self):
+        """Chebyshev/L∞ distance from the original equals epsilon (away from clamp bounds)."""
+        eps = 0.1
+        p = ChebyshevPerturbation(epsilon=eps)
+        x = torch.full((10,), 0.5)
+        x_prime = p(x)
+        assert (x_prime - x).abs().max().item() == pytest.approx(eps)
+
+    def test_continuous_indices_only_perturb_selected(self):
+        p = ChebyshevPerturbation(epsilon=10.0, continuous_indices=[0])
+        x = torch.tensor([0.5, 1.0, 0.0, 0.0])  # col 0 cont, rest cat
+        x_prime = p(x)
+        assert x_prime[1] == 1.0
+        assert x_prime[2] == 0.0
+        assert x_prime[3] == 0.0
+
+    def test_deterministic_with_seed(self):
+        p = ChebyshevPerturbation(epsilon=0.1)
+        x = torch.tensor([0.5, 0.5, 0.5])
+        torch.manual_seed(0)
+        a = p(x)
+        torch.manual_seed(0)
+        b = p(x)
+        assert torch.equal(a, b)
+
+
+class TestChebyshevGenerate:
+    def test_returns_correct_count(self):
+        p = ChebyshevPerturbation(epsilon=0.1)
+        x = torch.tensor([0.5, 0.5])
+        results = p.generate(x, m=10)
+        assert len(results) == 10
+
+    def test_results_differ(self):
+        p = ChebyshevPerturbation(epsilon=0.5)
+        x = torch.tensor([0.5, 0.5, 0.5])
+        results = p.generate(x, m=10)
+        unique = {tuple(r.tolist()) for r in results}
+        assert len(unique) > 1
+
+
+class TestChebyshevCategorical:
+    def test_cat_groups_resampled(self):
+        groups = [[1, 2, 3]]
+        p = ChebyshevPerturbation(epsilon=0.1, continuous_indices=[0],
+                                  categorical_groups=groups, cat_prob=1.0)
+        x = torch.tensor([0.5, 1.0, 0.0, 0.0])
+        changed = False
+        for _ in range(50):
+            x_prime = p(x)
+            cat = x_prime[1:4]
+            assert cat.sum().item() == pytest.approx(1.0)
+            if not torch.equal(cat, x[1:4]):
+                changed = True
+                break
+        assert changed
+
+    def test_cat_prob_defaults_to_epsilon(self):
+        p = ChebyshevPerturbation(epsilon=0.2)
+        assert p.cat_prob == pytest.approx(0.2)

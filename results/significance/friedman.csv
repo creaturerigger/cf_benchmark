@@ -1,0 +1,4 @@
+metric,friedman_stat,p_value,df,n_datasets,significant
+proximity,16.2,0.001032,3,6,True
+geometric_instability,7.0,0.071898,3,6,False
+intervention_instability,6.2,0.102275,3,6,False
