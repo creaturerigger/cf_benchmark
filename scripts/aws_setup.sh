@@ -44,7 +44,8 @@ echo "=== Install DiCE-X (local editable) ==="
 if [ ! -d "../DiCE-X" ]; then
     git clone https://github.com/Dice-Extended/dice-x.git ../DiCE-X
 fi
-pip install -e ../DiCE-X
+pip install -e ../DiCE-X --no-deps
+pip install torcheval kneed ucimlrepo optuna
 
 echo "=== Install lore-sa (not on PyPI — install from GitHub) ==="
 if [ ! -d "../LORE_sa" ]; then
