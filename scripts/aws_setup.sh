@@ -42,7 +42,7 @@ cp -r ../growingspheres/growingspheres .venv/lib/python3.*/site-packages/
 
 echo "=== Install DiCE-X (local editable) ==="
 if [ ! -d "../DiCE-X" ]; then
-    git clone https://github.com/creaturerigger/DiCE-X.git ../DiCE-X
+    git clone https://github.com/Dice-Extended/dice-x.git ../DiCE-X
 fi
 pip install -e ../DiCE-X
 
