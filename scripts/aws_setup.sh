@@ -42,8 +42,10 @@ cp -r ../growingspheres/growingspheres .venv/lib/python3.*/site-packages/
 
 echo "=== Install DiCE-X (local editable) ==="
 if [ ! -d "../DiCE-X" ]; then
-    git clone https://github.com/Dice-Extended/dice-x.git ../DiCE-X
+    git clone https://github.com/creaturerigger/DiCE-X.git ../DiCE-X
 fi
+# DiCE-X pins pandas==1.5.3, torch==1.13.1, python<3.12 etc., which conflict with
+# cf_benchmark (pandas>=2.3.3, torch>=2.10) and fail to build on Python 3.12+.
 pip install -e ../DiCE-X --no-deps
 pip install torcheval kneed ucimlrepo optuna
 
@@ -57,6 +59,7 @@ echo "=== Install lore_sa transitive deps (not in pyproject.toml) ==="
 pip install deap==1.4.3
 pip install liac-arff
 pip install scikit-multilearn
+pip install statsmodels
 
 echo "=== Verify imports ==="
 python -c "
@@ -65,8 +68,8 @@ import deap
 import arff
 import skmultilearn
 import lore_sa
-import nicex
-import dice_ml
+import nice
+import dice_ml_x
 from src.orchestration.prefect_flow import run_pipeline
 print('All imports OK')
 "
