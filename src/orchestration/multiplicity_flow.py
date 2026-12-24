@@ -49,6 +49,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_SEEDS = [42, 43, 44, 45, 46]
 
 
+def _method_train_df(cfg: dict, data: dict, base_seed: int) -> pd.DataFrame:
+    """Training frame handed to the CF method, subsampled if the config caps it."""
+    train_df = data["train_dataset"].train_dataset_df
+    max_samples = cfg.get("method", {}).get("data_max_samples")
+    if max_samples and len(train_df) > max_samples:
+        cat_cols = data["categorical_cols"]
+        if cat_cols:
+            from src.data.preprocessing.py_dataset import _stratified_subsample
+            return _stratified_subsample(train_df, cat_cols, max_samples, base_seed)
+        return train_df.sample(n=max_samples, random_state=base_seed)
+    return train_df
+
+
 def _build_model_pools(
     rashomon_entries: list[ModelEntry],
     cfg: dict,
@@ -239,19 +252,7 @@ def run_multiplicity_pipeline(
         + sum(len(g) for g in transformer.encoded_categorical_feature_indices)
     )
 
-    train_df_for_method = data["train_dataset"].train_dataset_df
-    max_samples = cfg.get("method", {}).get("data_max_samples")
-    if max_samples and len(train_df_for_method) > max_samples:
-        cat_cols = data["categorical_cols"]
-        if cat_cols:
-            from src.data.preprocessing.py_dataset import _stratified_subsample
-            train_df_for_method = _stratified_subsample(
-                train_df_for_method, cat_cols, max_samples, base_seed,
-            )
-        else:
-            train_df_for_method = train_df_for_method.sample(
-                n=max_samples, random_state=base_seed,
-            )
+    train_df_for_method = _method_train_df(cfg, data, base_seed)
 
     # ── 5. Build one CF pool per model (same queries) ────────
     timer.start("model_pools")
@@ -343,3 +344,132 @@ def run_multiplicity_pipeline(
         "tables": mm_tables,
         "timing": timer.records,
     }
+
+
+@flow(name="generator_noise_control_pipeline")
+def run_generator_noise_control(
+    dataset_name: str,
+    model_name: str = "pytorch_classifier",
+    cf_method_name: str = "dice",
+    experiment_name: str = "model_multiplicity_experiment",
+    base_seed: int | None = None,
+    n_queries: int = 20,
+    overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Noise-floor control for the model-multiplicity experiment.
+
+    Builds two independent CF pools from the *same* reference model and
+    measures their instability with the exact metric used for model swaps.
+    Any non-zero value is CF-generator randomness, not model multiplicity.
+    """
+    cfg = load_config(
+        dataset=dataset_name,
+        model=model_name,
+        cf_method=cf_method_name,
+        experiment=experiment_name,
+    )
+    if overrides:
+        for key, val in overrides.items():
+            if isinstance(val, dict) and isinstance(cfg.get(key), dict):
+                cfg[key].update(val)
+            else:
+                cfg[key] = val
+
+    multiplicity_cfg = cfg.get("multiplicity", {})
+    seeds = list(multiplicity_cfg.get("seeds", DEFAULT_SEEDS))
+    base_seed = (
+        base_seed if base_seed is not None
+        else int(multiplicity_cfg.get("base_seed", seeds[0]))
+    )
+    # Offset keeps the generator's RNG stream distinct from the main run's.
+    set_seed(base_seed + 1000)
+
+    paths = DefaultPaths.for_method(cf_method_name)
+    target_column = cfg["specs"]["target"]
+    pool_cfg = cfg.get("pool", {"runs": 15, "per_run": 5})
+    robustness_cfg = cfg.get("robustness", {})
+
+    data = load_and_prepare_data(dataset_cfg=cfg, target_column=target_column)
+    training_cfg = cfg.get("training", {})
+    entries = train_or_load_model_set(
+        train_dataset=data["train_dataset"],
+        test_dataset=data["test_dataset"],
+        model_cfg=cfg,
+        training_cfg=training_cfg,
+        model_dir=paths.modelsPath / dataset_name,
+        seeds=[base_seed],
+        batch_size=training_cfg.get("batch_size", 64),
+    )
+
+    spec = CFMethodSpec(
+        name=cf_method_name,
+        continuous_features=data["numerical_cols"],
+        categorical_features=data["categorical_cols"],
+        target_column=target_column,
+    )
+    transformer = Transformer(spec)
+    transformer.fit(data["train_dataset"].train_dataset_df)
+
+    test_df = data["test_dataset"].test_dataset_df
+    query_instances = test_df.drop(columns=[target_column]).head(n_queries)
+    n_encoded = (
+        len(transformer.encoded_continuous_feature_indices)
+        + sum(len(g) for g in transformer.encoded_categorical_feature_indices)
+    )
+    train_df_for_method = _method_train_df(cfg, data, base_seed)
+
+    draws = []
+    for draw in range(2):
+        query_ids, pools_by_seed = _build_model_pools(
+            rashomon_entries=entries,
+            cfg=cfg,
+            train_df_for_method=train_df_for_method,
+            target_column=target_column,
+            numerical_cols=data["numerical_cols"],
+            query_instances=query_instances,
+            transformer=transformer,
+            pool_cfg=pool_cfg,
+            dataset_name=dataset_name,
+            pool_base_path=paths.poolPath / "noise_control" / f"draw_{draw}",
+            n_encoded=n_encoded,
+        )
+        draws.append(pools_by_seed[base_seed])
+
+    geo_metric = GeometricDistanceType.from_name(
+        robustness_cfg.get("geometric_metric", "l2"),
+    )
+    int_metric = InterventionDistanceType(
+        robustness_cfg.get("intervention_metric", "jaccard_index"),
+    )
+    experiment = ModelMultiplicityExperiment(
+        matcher=NearestCFMatcher(metric=geo_metric),
+        geometric_metric=geo_metric,
+        intervention_metric=int_metric,
+        encoded_cont_feature_indices=transformer.encoded_continuous_feature_indices,
+        encoded_cat_feature_indices=transformer.encoded_categorical_feature_indices,
+    )
+
+    results = []
+    for idx, qid in enumerate(query_ids):
+        x_tensor = transformer.transform(query_instances.iloc[[idx]]).squeeze(0)
+        results.append(experiment.evaluate_query(
+            query_uuid=qid,
+            base_seed=base_seed,
+            x=x_tensor,
+            base_pool=draws[0][qid],
+            compare_seeds=[base_seed],
+            compare_pools=[draws[1][qid]],
+        ))
+    records = pd.DataFrame(experiment.to_records(results)).rename(columns={
+        "model_instability": "noise_floor_instability",
+        "model_intervention_instability": "noise_floor_intervention_instability",
+    })
+
+    out_dir = paths.multiplicityPath / dataset_name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    records.to_csv(out_dir / f"{dataset_name}_generator_noise_floor_records.csv", index=False)
+    logger.info(
+        "Generator noise floor %s/%s: mean instability %.4f",
+        dataset_name, cf_method_name, records["noise_floor_instability"].mean(),
+    )
+    return {"records": records}

@@ -22,6 +22,7 @@ Outputs (written to results/significance/):
 Usage:
     python -m scripts.significance_tests
     python -m scripts.significance_tests --alpha 0.05 --epsilon 0.05
+    python -m scripts.significance_tests --multiplicity-only
 """
 
 from __future__ import annotations
@@ -305,6 +306,160 @@ def model_vs_input_instability(alpha: float = 0.05) -> pd.DataFrame:
     return df
 
 
+BASE_SEED = 42  # reference model seed used by the multiplicity runs
+
+
+def _paired_cell(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """Two-sided Wilcoxon signed-rank p-value and signed z-score for x - y."""
+    diff = x - y
+    p = 1.0 if np.all(diff == 0) else float(stats.wilcoxon(x, y).pvalue)
+    return p, float(np.sign(diff.mean()) * stats.norm.isf(p / 2.0))
+
+
+def _combine_methods(cells: pd.DataFrame, value_cols: list[str], alpha: float) -> pd.DataFrame:
+    """Stouffer-combine per-dataset signed z-scores per method, Holm across methods."""
+    rows = []
+    for method, sub in cells.groupby("method", sort=False):
+        z = float(sub["z_signed"].sum() / np.sqrt(len(sub)))
+        row = {"method": method, "n_datasets": len(sub)}
+        row.update({c: round(float(sub[c].mean()), 4) for c in value_cols})
+        row["stouffer_z"] = round(z, 4)
+        row["p_raw"] = float(2.0 * stats.norm.sf(abs(z)))
+        rows.append(row)
+    out = pd.DataFrame(rows)
+    _, holm_ps, _, _ = multipletests(out["p_raw"], alpha=alpha, method="holm")
+    out["p_holm"] = holm_ps
+    out["significant_holm"] = out["p_holm"] < alpha
+    out["p_raw"] = out["p_raw"].round(6)
+    out["p_holm"] = out["p_holm"].round(6)
+    return out
+
+
+def _input_to_model_query_ids(method: str, dataset: str) -> dict[str, str]:
+    """Map input-noise query UUIDs to multiplicity query IDs through query features.
+
+    Both experiments take ``test_df.head(n)``, so the rows coincide but the IDs differ.
+    """
+    pools = Path("results") / method / "pools"
+    in_q = pools / dataset / f"{dataset}_original_queries.csv"
+    mm_q = pools / "rashomon" / f"seed_{BASE_SEED}" / dataset / f"{dataset}_original_queries.csv"
+    if not in_q.is_file() or not mm_q.is_file():
+        return {}
+    a, b = pd.read_csv(in_q), pd.read_csv(mm_q)
+    cols = [c for c in a.columns if c != "query_id" and c in b.columns]
+
+    def keys(df: pd.DataFrame) -> list[tuple]:
+        return [tuple(r) for r in df[cols].round(4).to_numpy()]
+
+    lookup: dict[tuple, str] = {}
+    for k, qid in zip(keys(b), b["query_id"]):
+        lookup.setdefault(k, qid)
+    return {qid: lookup[k] for k, qid in zip(keys(a), a["query_id"]) if k in lookup}
+
+
+def model_vs_input_paired(alpha: float = 0.05) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Per-query paired test: model-swap vs. input-noise instability.
+
+    The 10 input-noise queries are the first 10 of the 20 multiplicity queries,
+    so each query is measured under both stresses. Per (method, dataset):
+    Wilcoxon signed-rank on query means (CFs and sigmas averaged). Datasets are
+    combined per method with Stouffer's method, then Holm across methods.
+    """
+    cells = []
+    for method in METHODS:
+        for dataset in DATASETS:
+            input_p = Path("results") / method / "raw" / f"{dataset}_records.csv"
+            mm_p = (Path("results") / method / "multiplicity" / dataset
+                    / f"{dataset}_model_multiplicity_records.csv")
+            if not input_p.is_file() or not mm_p.is_file():
+                continue
+            id_map = _input_to_model_query_ids(method, dataset)
+            inp = pd.read_csv(input_p).groupby("query_uuid")["geometric_instability"].mean()
+            mod = pd.read_csv(mm_p).groupby("query_uuid")["model_instability"].mean()
+            pairs = [(mod[id_map[q]], v) for q, v in inp.items() if id_map.get(q) in mod.index]
+            if len(pairs) < 3:
+                logger.warning("model_vs_input_paired | %s/%s | only %d matched queries — skipping",
+                               method, dataset, len(pairs))
+                continue
+            x = np.array([m for m, _ in pairs])
+            y = np.array([i for _, i in pairs])
+            p, z = _paired_cell(x, y)
+            cells.append({
+                "method": method, "dataset": dataset, "n_queries": len(pairs),
+                "mean_model_instability": round(float(x.mean()), 4),
+                "mean_input_instability": round(float(y.mean()), 4),
+                "model_larger_in": int((x > y).sum()),
+                "p_raw": round(p, 6), "z_signed": z,
+            })
+    if not cells:
+        return pd.DataFrame(), pd.DataFrame()
+    cells_df = pd.DataFrame(cells)
+    per_method = _combine_methods(
+        cells_df, ["mean_model_instability", "mean_input_instability"], alpha,
+    )
+    per_method["dominant_source"] = np.where(
+        per_method["stouffer_z"] > 0, "model multiplicity", "input perturbation",
+    )
+    return cells_df.drop(columns="z_signed"), per_method
+
+
+def model_vs_noise_floor(alpha: float = 0.05) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Per-query paired test: model-swap instability vs. the generator noise floor.
+
+    The floor comes from two pools of the *same* reference model
+    (``scripts/run_multiplicity_control.py``). A model-swap instability that
+    exceeds it is attributable to the model change, not CF-generator randomness.
+    """
+    cells = []
+    for method in METHODS:
+        for dataset in DATASETS:
+            base = Path("results") / method / "multiplicity" / dataset
+            mm_p = base / f"{dataset}_model_multiplicity_records.csv"
+            fl_p = base / f"{dataset}_generator_noise_floor_records.csv"
+            if not mm_p.is_file() or not fl_p.is_file():
+                continue
+            mod = pd.read_csv(mm_p).groupby("query_uuid")["model_instability"].mean()
+            flo = pd.read_csv(fl_p).groupby("query_uuid")["noise_floor_instability"].mean()
+            both = mod.index.intersection(flo.index)
+            if len(both) < 3:
+                continue
+            x, y = mod[both].to_numpy(), flo[both].to_numpy()
+            p, z = _paired_cell(x, y)
+            cells.append({
+                "method": method, "dataset": dataset, "n_queries": len(both),
+                "mean_model_instability": round(float(x.mean()), 4),
+                "mean_noise_floor": round(float(y.mean()), 4),
+                "model_larger_in": int((x > y).sum()),
+                "p_raw": round(p, 6), "z_signed": z,
+            })
+    if not cells:
+        return pd.DataFrame(), pd.DataFrame()
+    cells_df = pd.DataFrame(cells)
+    per_method = _combine_methods(
+        cells_df, ["mean_model_instability", "mean_noise_floor"], alpha,
+    )
+    per_method["floor_share"] = (
+        per_method["mean_noise_floor"] / per_method["mean_model_instability"]
+    ).round(3)
+    return cells_df.drop(columns="z_signed"), per_method
+
+
+def run_multiplicity_tests(alpha: float) -> None:
+    """Run the paired multiplicity tests, save their CSVs and print summaries."""
+    for name, fn in [("model_vs_input", model_vs_input_paired),
+                     ("model_vs_noise_floor", model_vs_noise_floor)]:
+        cells, per_method = fn(alpha=alpha)
+        if per_method.empty:
+            logger.warning("%s: no usable data — skipping.", name)
+            continue
+        cells.to_csv(OUT_DIR / f"{name}_cells.csv", index=False)
+        per_method.to_csv(OUT_DIR / f"{name}.csv", index=False)
+        print("\n" + "=" * 65)
+        print(name.upper().replace("_", " "))
+        print("=" * 65)
+        print(per_method.to_string(index=False))
+
+
 # ── TOST + Cohen's d (matching strategy) ─────────────────────────────────────
 
 def _tost_paired(x: np.ndarray, y: np.ndarray,
@@ -555,9 +710,16 @@ def main() -> None:
     parser.add_argument("--alpha",   type=float, default=0.05)
     parser.add_argument("--epsilon", type=float, default=0.05,
                         help="Equivalence margin for TOST (default 0.05)")
+    parser.add_argument("--multiplicity-only", action="store_true",
+                        help="Run only the paired model-multiplicity tests (vs. input noise, vs. noise floor)")
     args = parser.parse_args()
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.multiplicity_only:
+        run_multiplicity_tests(args.alpha)
+        print(f"\nSaved to {OUT_DIR}/")
+        return
 
     # ── Demšar framework ──────────────────────────────────────────────
     logger.info("Loading aggregated results …")
@@ -599,6 +761,8 @@ def main() -> None:
         mvi_df.to_csv(OUT_DIR / "model_vs_input_instability.csv", index=False)
     else:
         logger.warning("No paired model-multiplicity + raw records found — skipping.")
+
+    run_multiplicity_tests(args.alpha)
 
     # ── TOST for matching strategy ────────────────────────────────────
     logger.info("\n--- TOST: matching strategy equivalence ---")
