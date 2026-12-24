@@ -1,0 +1,5 @@
+method,n_datasets,mean_model_instability,mean_input_instability,stouffer_z,p_raw,p_holm,significant_holm,dominant_source
+dice,6,1.1862,0.9441,3.4399,0.000582,0.001746,True,model multiplicity
+nice,6,0.5795,0.4314,-1.0298,0.303098,0.303098,False,input perturbation
+moc,6,1.4216,0.673,6.3925,0.0,0.0,True,model multiplicity
+lore,6,0.5961,0.7657,-2.8999,0.003733,0.007466,True,input perturbation

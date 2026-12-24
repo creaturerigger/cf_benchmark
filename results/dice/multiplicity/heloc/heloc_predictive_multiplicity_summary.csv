@@ -1,0 +1,2 @@
+n_models,n_samples,ambiguity,discrepancy,pairwise_disagreement_rate,mean_score_variance,mean_viable_prediction_range,base_seed,seeds
+5,2000,0.05299999937415123,0.030500000342726707,0.02559999991208315,0.00030348534346558154,0.04416168853640556,42,"[42, 43, 44, 45, 46]"

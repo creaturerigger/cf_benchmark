@@ -1,0 +1,5 @@
+method,n_datasets,mean_model_instability,mean_input_instability,mean_diff,wilcoxon_stat,p_raw,p_holm,significant_holm,dominant_source
+dice,6,1.1859,0.9442,0.2417,3.0,0.15625,0.46875,False,model multiplicity
+nice,6,0.5208,0.4314,0.0894,10.0,1.0,1.0,False,model multiplicity
+moc,6,1.4622,0.6719,0.7903,0.0,0.03125,0.125,False,model multiplicity
+lore,6,0.6374,0.7417,-0.1043,5.0,0.3125,0.625,False,input perturbation
