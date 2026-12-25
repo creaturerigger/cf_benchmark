@@ -1,0 +1,7 @@
+method_a,method_b,rank_diff,cd,significantly_different
+dice,nice,1.5,1.91481954473232,False
+dice,moc,1.0,1.91481954473232,False
+dice,lore,2.1666666666666665,1.91481954473232,True
+nice,moc,0.5,1.91481954473232,False
+nice,lore,0.6666666666666665,1.91481954473232,False
+moc,lore,1.1666666666666665,1.91481954473232,False

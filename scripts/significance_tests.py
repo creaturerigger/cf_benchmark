@@ -18,6 +18,9 @@ Outputs (written to results/significance/):
   nemenyi_cd.csv        — critical difference and pairwise rank gaps
   pairwise_wilcoxon.csv — pairwise Wilcoxon p-values (raw + Holm-corrected)
   matching_equivalence.csv — TOST + Cohen's d for greedy vs Hungarian
+  model_vs_input*.csv        — model swap vs input noise (paired by query)
+  model_vs_noise_floor*.csv  — model swap vs generator noise floor
+  excess_over_floor_*.csv    — method comparison on (model swap - floor)
 
 Usage:
     python -m scripts.significance_tests
@@ -444,6 +447,69 @@ def model_vs_noise_floor(alpha: float = 0.05) -> tuple[pd.DataFrame, pd.DataFram
     return cells_df.drop(columns="z_signed"), per_method
 
 
+def excess_over_floor(alpha: float = 0.05) -> dict[str, pd.DataFrame]:
+    """Compare methods on model-swap instability minus the generator noise floor.
+
+    Uses only the queries for which every method has a floor. Friedman runs per
+    dataset (queries as blocks) and across datasets (dataset means as blocks),
+    with Nemenyi pairs for the latter. Rank 1 = smallest excess = most stable.
+    """
+    cells, dataset_means, friedman_rows = [], {}, []
+    for dataset in DATASETS:
+        model, floor = {}, {}
+        for method in METHODS:
+            base = Path("results") / method / "multiplicity" / dataset
+            mm_p = base / f"{dataset}_model_multiplicity_records.csv"
+            fl_p = base / f"{dataset}_generator_noise_floor_records.csv"
+            if mm_p.is_file() and fl_p.is_file():
+                model[method] = pd.read_csv(mm_p).groupby("query_uuid")["model_instability"].mean()
+                floor[method] = pd.read_csv(fl_p).groupby("query_uuid")["noise_floor_instability"].mean()
+        if len(model) < len(METHODS):
+            logger.warning("excess_over_floor | %s | missing methods — skipping", dataset)
+            continue
+        common = pd.concat([*model.values(), *floor.values()], axis=1, join="inner").index
+        if len(common) < 3:
+            continue
+        excess = pd.DataFrame({m: model[m][common] - floor[m][common] for m in METHODS})
+        for m in METHODS:
+            cells.append({
+                "method": m, "dataset": dataset, "n_queries": len(common),
+                "mean_model_instability": float(model[m][common].mean()),
+                "mean_noise_floor": float(floor[m][common].mean()),
+                "mean_excess": float(excess[m].mean()),
+            })
+        dataset_means[dataset] = excess.mean()
+        stat, p = stats.friedmanchisquare(*[excess[m] for m in METHODS])
+        friedman_rows.append({"scope": dataset, "n_blocks": len(common),
+                              "friedman_stat": float(stat), "p_raw": float(p)})
+    if len(dataset_means) < 3:
+        return {}
+
+    friedman = pd.DataFrame(friedman_rows)
+    _, friedman["p_holm"], _, _ = multipletests(friedman["p_raw"], alpha=alpha, method="holm")
+
+    means = pd.DataFrame(dataset_means).T
+    stat, p = stats.friedmanchisquare(*[means[m] for m in METHODS])
+    friedman.loc[len(friedman)] = ["across_datasets", len(means), float(stat), float(p), float(p)]
+
+    avg_rank = means.rank(axis=1).mean()
+    cells_df = pd.DataFrame(cells)
+    summary = cells_df.groupby("method", sort=False)[
+        ["mean_model_instability", "mean_noise_floor", "mean_excess"]
+    ].mean()
+    summary["avg_rank"] = avg_rank
+    summary = summary.sort_values("avg_rank").reset_index()
+
+    k = len(METHODS)
+    cd = _NEMENYI_Q[k] * np.sqrt(k * (k + 1) / (6 * len(means)))
+    pairs = pd.DataFrame([
+        {"method_a": a, "method_b": b, "rank_diff": abs(avg_rank[a] - avg_rank[b]),
+         "cd": cd, "significantly_different": abs(avg_rank[a] - avg_rank[b]) > cd}
+        for a, b in itertools.combinations(METHODS, 2)
+    ])
+    return {"cells": cells_df, "summary": summary, "friedman": friedman, "nemenyi": pairs}
+
+
 def run_multiplicity_tests(alpha: float) -> None:
     """Run the paired multiplicity tests, save their CSVs and print summaries."""
     for name, fn in [("model_vs_input", model_vs_input_paired),
@@ -458,6 +524,21 @@ def run_multiplicity_tests(alpha: float) -> None:
         print(name.upper().replace("_", " "))
         print("=" * 65)
         print(per_method.to_string(index=False))
+
+    tables = excess_over_floor(alpha=alpha)
+    if not tables:
+        logger.warning("excess_over_floor: no usable data — skipping.")
+        return
+    for name, table in tables.items():
+        table.to_csv(OUT_DIR / f"excess_over_floor_{name}.csv", index=False)
+    print("\n" + "=" * 65)
+    print("METHOD COMPARISON ON EXCESS OVER NOISE FLOOR  (rank 1 = most stable)")
+    print("=" * 65)
+    print(tables["summary"].round(4).to_string(index=False))
+    print("\nFriedman")
+    print(tables["friedman"].to_string(index=False, float_format="{:.4g}".format))
+    print("\nNemenyi pairs")
+    print(tables["nemenyi"].round(3).to_string(index=False))
 
 
 # ── TOST + Cohen's d (matching strategy) ─────────────────────────────────────
