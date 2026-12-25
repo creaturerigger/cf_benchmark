@@ -1,0 +1,11 @@
+age,workclass,education,marital_status,occupation,race,gender,hours_per_week,query_id
+31.0,Private,Doctorate,Single,Professional,White,Male,40.0,query_0
+51.0,Other/Unknown,Doctorate,Single,Other/Unknown,White,Male,40.0,query_1
+78.0,Self-Employed,Bachelors,Married,White-Collar,White,Male,10.0,query_2
+32.0,Private,Bachelors,Married,Blue-Collar,White,Male,50.0,query_3
+60.0,Private,HS-grad,Married,White-Collar,White,Male,40.0,query_4
+32.0,Private,Bachelors,Married,Service,White,Male,40.0,query_5
+33.0,Private,Masters,Divorced,Blue-Collar,White,Male,55.0,query_6
+42.0,Private,Masters,Single,White-Collar,White,Male,40.0,query_7
+49.0,Private,Assoc,Married,Sales,White,Male,40.0,query_8
+45.0,Private,Assoc,Married,Service,White,Male,40.0,query_9

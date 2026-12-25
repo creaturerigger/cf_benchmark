@@ -1,0 +1,11 @@
+employment_years,num_open_credit_acc,annual_income,loan_grade,credit_history,purpose,home,addr_state,query_id
+3,14,60000.0,C,14.1,purchase,RENT,FL,query_0
+5,12,175000.0,F,16.5,purchase,MORTGAGE,PA,query_1
+2,7,50000.0,B,8.9,debt,OWN,CA,query_2
+2,12,30000.0,B,5.5,debt,RENT,NY,query_3
+8,14,77040.0,A,17.6,purchase,MORTGAGE,CT,query_4
+6,5,50000.0,C,7.5,debt,MORTGAGE,MO,query_5
+10,5,50000.0,B,18.9,small_business,RENT,CA,query_6
+4,12,107000.0,A,15.9,debt,MORTGAGE,TX,query_7
+5,4,35280.0,D,11.5,debt,OWN,CA,query_8
+1,3,16320.0,C,3.3,purchase,RENT,OH,query_9

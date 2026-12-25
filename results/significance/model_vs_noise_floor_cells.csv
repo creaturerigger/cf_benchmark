@@ -1,4 +1,16 @@
 method,dataset,n_queries,mean_model_instability,mean_noise_floor,model_larger_in,p_raw
+dice,adult,10,1.5117,0.0,10,0.001953
+dice,compas,10,0.3607,0.0,10,0.001953
+dice,german,10,2.1359,0.0,10,0.001953
+dice,heloc,10,0.3379,0.0,10,0.001953
+dice,diabetes,10,0.9421,0.0,10,0.001953
+dice,lending,10,1.8287,0.0,10,0.001953
+nice,adult,10,0.6606,0.0,8,0.007812
+nice,compas,10,0.0257,0.0,8,0.007812
+nice,german,10,0.7236,0.0,7,0.015625
+nice,heloc,10,0.0842,0.0,8,0.007812
+nice,diabetes,10,0.4135,0.0,7,0.015625
+nice,lending,10,1.5691,0.0,10,0.001953
 moc,adult,20,1.1605,0.3905,20,2e-06
 moc,compas,20,0.7775,0.0457,18,1.9e-05
 moc,german,20,2.3311,2.1137,17,3.6e-05

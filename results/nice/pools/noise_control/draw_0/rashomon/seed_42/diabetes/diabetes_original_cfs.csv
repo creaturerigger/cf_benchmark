@@ -1,0 +1,11 @@
+race,gender,age,time_in_hospital,num_lab_procedures,num_procedures,num_medications,number_outpatient,number_emergency,number_inpatient,number_diagnoses,max_glu_serum,A1Cresult,change,diabetesMed,query_id
+Caucasian,Male,85.0,7.0,82.0,2.0,16.0,0.0,0.0,10.0,9.0,NotMeasured,NotMeasured,Ch,Yes,query_0
+AfricanAmerican,Male,55.0,2.0,44.0,0.0,9.0,0.0,0.0,10.0,5.0,NotMeasured,NotMeasured,Ch,Yes,query_1
+AfricanAmerican,Male,55.0,3.0,32.0,0.0,13.0,0.0,1.0,10.0,5.0,NotMeasured,NotMeasured,Ch,Yes,query_2
+Caucasian,Male,55.0,8.0,40.0,4.0,14.0,0.0,0.0,9.0,9.0,NotMeasured,>8,No,No,query_3
+Caucasian,Male,85.0,2.0,40.0,0.0,9.0,0.0,0.0,9.0,4.0,NotMeasured,NotMeasured,No,Yes,query_4
+Other,Female,65.0,1.0,19.0,3.0,18.0,0.0,0.0,10.0,5.0,NotMeasured,NotMeasured,Ch,Yes,query_5
+Caucasian,Female,75.0,5.0,20.0,0.0,13.0,0.0,0.0,12.0,6.0,>200,NotMeasured,Ch,Yes,query_6
+AfricanAmerican,Female,55.0,5.0,33.0,0.0,19.0,0.0,0.0,10.0,8.0,NotMeasured,NotMeasured,Ch,Yes,query_7
+AfricanAmerican,Female,95.0,2.0,38.0,0.0,1.0,0.0,0.0,9.0,6.0,NotMeasured,NotMeasured,No,No,query_8
+AfricanAmerican,Male,65.0,1.0,50.0,0.0,16.0,0.0,0.0,10.0,9.0,NotMeasured,NotMeasured,Ch,Yes,query_9
