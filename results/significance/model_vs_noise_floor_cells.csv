@@ -1,0 +1,13 @@
+method,dataset,n_queries,mean_model_instability,mean_noise_floor,model_larger_in,p_raw
+moc,adult,20,1.1605,0.3905,20,2e-06
+moc,compas,20,0.7775,0.0457,18,1.9e-05
+moc,german,20,2.3311,2.1137,17,3.6e-05
+moc,heloc,20,0.9226,0.8284,19,1e-05
+moc,diabetes,20,2.0753,0.4998,20,2e-06
+moc,lending,20,1.5066,0.7169,20,2e-06
+lore,adult,20,0.5269,0.1329,19,3.6e-05
+lore,compas,20,0.0726,0.0085,18,0.000395
+lore,german,20,0.7783,0.6165,14,0.044054
+lore,heloc,20,0.1377,0.0948,19,1.3e-05
+lore,diabetes,20,1.2473,0.5044,20,2e-06
+lore,lending,20,1.0654,0.1982,19,4e-06
